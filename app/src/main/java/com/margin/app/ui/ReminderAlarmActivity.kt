@@ -38,12 +38,13 @@ import com.margin.app.data.AppPrefs
 import com.margin.app.data.Repeat
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import androidx.compose.runtime.setValue
 import com.margin.app.R
 import androidx.compose.ui.res.stringResource
 
 /**
  * The full-screen alert for a reminder, shown over the lock screen when the phone is locked or asleep:
- * the note's title, Snooze 10 min, Done, and Open note. The sound belongs to the notification, so it stops
+ * the note's title, Snooze (5 min to tomorrow morning), Done, and Open note. The sound belongs to the notification, so it stops
  * when the notification goes (Snooze and Done cancel it).
  */
 @AndroidEntryPoint
@@ -76,7 +77,7 @@ class ReminderAlarmActivity : ComponentActivity() {
             MarginTheme(appearance) {
                 AlarmScreen(
                     title, body, repeat,
-                    onSnooze = { send(ReminderReceiver.ACTION_SNOOZE, noteId); finish() },
+                    onSnooze = { minutes -> send(ReminderReceiver.ACTION_SNOOZE, noteId) { putExtra(ReminderReceiver.EXTRA_SNOOZE_MIN, minutes) }; finish() },
                     onDone = { send(ReminderReceiver.ACTION_DONE, noteId); finish() },
                     onOpen = {
                         NotificationManagerCompat.from(this).cancel(noteId, ReminderReceiver.NOTIFICATION_ID)
@@ -92,8 +93,8 @@ class ReminderAlarmActivity : ComponentActivity() {
         }
     }
 
-    private fun send(action: String, noteId: String) =
-        sendBroadcast(Intent(this, ReminderReceiver::class.java).setAction(action).putExtra(ReminderReceiver.EXTRA_NOTE, noteId))
+    private fun send(action: String, noteId: String, extras: Intent.() -> Unit = {}) =
+        sendBroadcast(Intent(this, ReminderReceiver::class.java).setAction(action).putExtra(ReminderReceiver.EXTRA_NOTE, noteId).apply(extras))
 
     companion object {
         const val EXTRA_FOLDER = "folder"
@@ -104,8 +105,10 @@ class ReminderAlarmActivity : ComponentActivity() {
 }
 
 @Composable
-private fun AlarmScreen(title: String, body: String?, repeat: Repeat, onSnooze: () -> Unit, onDone: () -> Unit, onOpen: () -> Unit) {
+private fun AlarmScreen(title: String, body: String?, repeat: Repeat, onSnooze: (Int) -> Unit, onDone: () -> Unit, onOpen: () -> Unit) {
     val now = System.currentTimeMillis()
+    /** Snooze was tapped: the lengths show above the buttons. */
+    var choosing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val context = androidx.compose.ui.platform.LocalContext.current
     Column(
         Modifier.fillMaxSize().background(jc.bg).safeDrawingPadding().padding(horizontal = 28.dp, vertical = 32.dp),
@@ -129,8 +132,25 @@ private fun AlarmScreen(title: String, body: String?, repeat: Repeat, onSnooze: 
             Text(it, Modifier.padding(top = 8.dp), style = JType.secondary, color = jc.muted, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
         }
         Spacer(Modifier.weight(1f))
+        if (choosing) {
+            Text(stringResource(R.string.reminder_alarm_snooze_for), Modifier.padding(bottom = 10.dp), style = JType.secondary, color = jc.muted)
+            com.margin.app.data.SNOOZE_CHOICES.chunked(3).forEach { row ->
+                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    row.forEach { m ->
+                        val label = when (m) {
+                            com.margin.app.data.SNOOZE_TOMORROW -> stringResource(R.string.reminder_snooze_tomorrow)
+                            60 -> stringResource(R.string.reminder_snooze_hour)
+                            else -> stringResource(R.string.reminder_snooze_minutes, m)
+                        }
+                        AlarmButton(label, jc.surface, jc.ink, Modifier.weight(if (m == com.margin.app.data.SNOOZE_TOMORROW) 2f else 1f)) { onSnooze(m) }
+                    }
+                    // Keeps a short last row's buttons the same width as the ones above.
+                    repeat(3 - row.size - if (com.margin.app.data.SNOOZE_TOMORROW in row) 1 else 0) { Spacer(Modifier.weight(1f)) }
+                }
+            }
+        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            AlarmButton(stringResource(R.string.reminder_alarm_snooze_10_min), jc.surface, jc.ink, Modifier.weight(1f), onSnooze)
+            AlarmButton(if (choosing) stringResource(R.string.common_cancel) else stringResource(R.string.reminder_alarm_snooze), jc.surface, jc.ink, Modifier.weight(1f)) { choosing = !choosing }
             AlarmButton(stringResource(R.string.common_done), jc.accent, jc.bg, Modifier.weight(1f), onDone)
         }
         Box(Modifier.padding(top = 12.dp)) { TextAction(stringResource(R.string.reminder_alarm_open_note), onOpen) }
