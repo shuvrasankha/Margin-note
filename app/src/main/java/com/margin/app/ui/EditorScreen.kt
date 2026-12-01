@@ -1031,20 +1031,34 @@ internal fun PassphraseForm(create: Boolean, onSubmit: suspend (CharArray) -> St
                 }
         }
     }
+    var reveal by remember { mutableStateOf(false) }
     // The keyboard's Done key submits: on a phone the keyboard covers the OK button.
-    val field: @Composable (String, (String) -> Unit, String, String?, Boolean) -> Unit = { value, onValue, label, err, last ->
+    val field: @Composable (String, (String) -> Unit, String, String?, Boolean, String?, String?) -> Unit = { value, onValue, label, err, last, placeholder, hint ->
         OutlinedTextField(
             value, { onValue(it); error = null }, singleLine = true, label = { Text(label) },
-            visualTransformation = PasswordVisualTransformation(),
+            placeholder = placeholder?.let { { Text(it) } },
+            visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = if (last) androidx.compose.ui.text.input.ImeAction.Done else androidx.compose.ui.text.input.ImeAction.Next),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { submit() }),
-            isError = err != null, supportingText = err?.let { { Text(it) } },
+            trailingIcon = if (value.isNotEmpty()) { {
+                IconAction(if (reveal) Ico.EYE_OFF else Ico.EYE, stringResource(if (reveal) R.string.passwords_hide_password else R.string.passwords_show_password), { reveal = !reveal }, color = jc.muted, size = 20.dp)
+            } } else null,
+            isError = err != null, supportingText = (err ?: hint)?.let { { Text(it) } },
             shape = JShape.sm, colors = passwordColors(), modifier = Modifier.fillMaxWidth(),
         )
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        field(password, { password = it }, stringResource(if (create) R.string.passcode_passphrase else R.string.editor_old_notes_password), if (create) null else error, !create)
-        if (create) field(again, { again = it }, stringResource(R.string.passcode_type_it_again), error, true)
+        // CREATE: a live count, so the length rule shows before OK rather than after.
+        val count = when {
+            !create || password.isEmpty() -> null
+            password.length >= MIN_PASSPHRASE -> stringResource(R.string.passcode_passphrase_long_enough)
+            else -> stringResource(R.string.passcode_passphrase_count, password.length, MIN_PASSPHRASE)
+        }
+        field(
+            password, { password = it }, stringResource(if (create) R.string.passcode_passphrase else R.string.editor_old_notes_password),
+            if (create) null else error, !create, if (create) stringResource(R.string.passcode_passphrase_example) else null, count,
+        )
+        if (create) field(again, { again = it }, stringResource(R.string.passcode_type_it_again), error, true, null, null)
         PrimaryButton(
             if (busy) stringResource(R.string.editor_checking) else stringResource(R.string.common_ok),
             submit, Modifier.fillMaxWidth(), enabled = password.isNotEmpty() && !busy,
