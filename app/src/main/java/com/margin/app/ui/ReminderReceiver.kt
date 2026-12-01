@@ -47,11 +47,14 @@ class ReminderReceiver : BroadcastReceiver() {
             // The nudge rings once a day, so skipping is just putting it away until tomorrow's.
             ACTION_SKIP_JOURNAL -> NotificationManagerCompat.from(context).cancel(JOURNAL_REMINDER, NOTIFICATION_ID)
             ACTION_SNOOZE -> if (noteId != null) {
-                reminders.snooze(noteId, System.currentTimeMillis() + SNOOZE_MS)
+                val minutes = intent.getIntExtra(EXTRA_SNOOZE_MIN, 10)
+                reminders.snooze(noteId, com.margin.app.data.snoozeUntil(minutes, java.time.ZonedDateTime.now()).toInstant().toEpochMilli())
                 NotificationManagerCompat.from(context).cancel(noteId, NOTIFICATION_ID)
             }
             ACTION_DONE -> if (noteId != null) {
                 NotificationManagerCompat.from(context).cancel(noteId, NOTIFICATION_ID)
+                // A finished one-off: struck through now, to Recently Deleted in a day.
+                if (!noteId.startsWith("habit-") && noteId != JOURNAL_REMINDER) reminders.markDone(noteId)
                 // A habit's Done ticks today off.
                 if (noteId.startsWith("habit-")) {
                     val done = goAsync()
@@ -63,9 +66,19 @@ class ReminderReceiver : BroadcastReceiver() {
                     }
                 }
             }
+            // A day after Done: the note goes to Recently Deleted, unless it was kept or deleted meanwhile.
+            ACTION_EXPIRE -> if (noteId != null && noteId in reminders.done.value) {
+                val done = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        repo.moveToTrash(listOf(noteId))
+                        reminders.undone(noteId)
+                    } finally { done.finish() }
+                }
+            }
             ACTION_RING -> if (noteId != null) {
                 // A snooze of a repeating reminder is its own alarm; the series has already moved on.
-                if (!intent.getBooleanExtra(EXTRA_SNOOZED, false)) reminders.rang(noteId)
+                if (!intent.getBooleanExtra(EXTRA_SNOOZED, false)) reminders.rang(noteId) else reminders.snoozeRang(noteId)
                 val done = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
@@ -103,13 +116,15 @@ class ReminderReceiver : BroadcastReceiver() {
         const val ACTION_RING = "com.margin.app.REMINDER"
         const val ACTION_SNOOZE = "com.margin.app.REMINDER_SNOOZE"
         const val ACTION_DONE = "com.margin.app.REMINDER_DONE"
+        const val ACTION_EXPIRE = "com.margin.app.REMINDER_DONE_EXPIRE"
         const val EXTRA_NOTE = "note"
         const val EXTRA_SNOOZED = "snoozed"
+        /** On [ACTION_SNOOZE]: minutes, or [com.margin.app.data.SNOOZE_TOMORROW]. 10 when missing. */
+        const val EXTRA_SNOOZE_MIN = "snoozeMinutes"
         // A channel's sound can't change once created, so the alarm-sound channel has a new id; the old one goes.
         private const val OLD_CHANNEL = "reminders"
         private const val CHANNEL = "reminders_alarm"
         const val NOTIFICATION_ID = 7 // tagged with the note id, so each note has its own
-        private const val SNOOZE_MS = 10 * 60_000L
 
         private const val HABIT_CHANNEL = "habits"
 
@@ -195,9 +210,10 @@ class ReminderReceiver : BroadcastReceiver() {
                     .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-            fun action(action: String, code: Int) = PendingIntent.getBroadcast(
+            fun action(action: String, code: Int, snoozeMin: Int? = null) = PendingIntent.getBroadcast(
                 c, noteId.hashCode() + code,
-                Intent(c, ReminderReceiver::class.java).setAction(action).putExtra(EXTRA_NOTE, noteId),
+                Intent(c, ReminderReceiver::class.java).setAction(action).putExtra(EXTRA_NOTE, noteId)
+                    .apply { snoozeMin?.let { putExtra(EXTRA_SNOOZE_MIN, it) } },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             // Shown full screen when the phone is locked or asleep; as a heads-up banner while it's in use.
@@ -219,7 +235,9 @@ class ReminderReceiver : BroadcastReceiver() {
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setFullScreenIntent(alarm, true)
                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-                .addAction(0, c.getString(R.string.reminder_receiver_snooze_10_min), action(ACTION_SNOOZE, 1))
+                // Each snooze length has its own request code, so their extras don't overwrite each other.
+                .addAction(0, c.getString(R.string.reminder_receiver_snooze_10_min), action(ACTION_SNOOZE, 1, 10))
+                .addAction(0, c.getString(R.string.reminder_receiver_snooze_1_hour), action(ACTION_SNOOZE, 5, 60))
                 .addAction(0, c.getString(R.string.common_done), action(ACTION_DONE, 2))
                 .build()
             runCatching { NotificationManagerCompat.from(c).notify(noteId, NOTIFICATION_ID, n) } // no POST_NOTIFICATIONS: nothing shown

@@ -162,6 +162,7 @@ fun NoteListScreen(
     val notes by vm.notes.collectAsState()
     val entries by vm.entries.collectAsState()
     val folder by vm.folder.collectAsState()
+    val sort by vm.sort.collectAsState()
     val query by vm.query.collectAsState()
     val results by vm.searchResults.collectAsState()
     val scope by vm.searchScope.collectAsState()
@@ -252,7 +253,7 @@ fun NoteListScreen(
                             manual = if (f.isSmart) null else f.manualOrder, onManual = { vm.setManual(true); arranging = true }, onArrange = { arranging = true }, soft = backLabel == null,
                         templateLabel = if (f.isSmart) null else templateLabel(f.template, savedTemplates), onTemplate = { pickingTemplate = true },
                     )
-                    else ViewMenu(grid, onGrid, soft = backLabel == null)
+                    else SortMenu(sort.first, sort.second, grid = grid, onGrid = onGrid, onChange = vm::setSort, soft = backLabel == null)
                 }
                 if (!tabRoot) IconAction(Ico.GEAR, stringResource(R.string.common_settings), onSettings, soft = backLabel == null)
                 // Same margin as the Folders pill on the left.
@@ -308,7 +309,7 @@ fun NoteListScreen(
                             manual = if (f.isSmart) null else f.manualOrder, onManual = { vm.setManual(true); arranging = true }, onArrange = { arranging = true }, soft = true,
                             templateLabel = if (f.isSmart) null else templateLabel(f.template, savedTemplates), onTemplate = { pickingTemplate = true },
                         )
-                    } ?: ViewMenu(grid, onGrid, soft = true)
+                    } ?: SortMenu(sort.first, sort.second, grid = grid, onGrid = onGrid, onChange = vm::setSort, soft = true)
                 }
             } else PageTitle(folderName)
             // Out of the way while searching or picking notes.
@@ -353,9 +354,9 @@ fun NoteListScreen(
                 )
                 notes.isEmpty() -> EmptyState(stringResource(R.string.notes_no_notes_yet), stringResource(R.string.notes_notes_show_up_here_when))
                 // Search results and Recently Deleted keep rows: their extra details (match, days left) need the width.
-                showGrid -> NoteGrid(entries, folder?.sortBy ?: NoteSort.EDITED, vm, onOpen, listEnd, gridState)
+                showGrid -> NoteGrid(entries, sort.first, vm, onOpen, listEnd, gridState)
                 else -> NoteList(
-                    entries, folder?.sortBy ?: NoteSort.EDITED, isTrash, previewLines, keepDays, query.trim(),
+                    entries, sort.first, isTrash, previewLines, keepDays, query.trim(),
                     folders.associate { it.folder.id to it.folder.name }, vm, onOpen, onMove = { moving = setOf(it.id) }, bottom = listEnd, state = listState,
                 )
             }
@@ -692,18 +693,6 @@ internal fun TemplatePicker(current: String?, saved: List<NoteEntity>, onDismiss
     )
 }
 
-/** Lists without their own sort (smart lists): just List or Grid. */
-@Composable
-internal fun ViewMenu(grid: Boolean, onGrid: (Boolean) -> Unit, soft: Boolean = false) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        IconAction(Ico.MORE, stringResource(R.string.notes_view), { open = true }, fill = true, soft = soft)
-        JMenu(expanded = open, onDismissRequest = { open = false }, width = 220.dp) {
-            ViewChoices(grid) { onGrid(it); open = false }
-        }
-    }
-}
-
 internal const val ICON_LIST = "M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"
 internal const val ICON_GRID = "M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z"
 
@@ -797,7 +786,12 @@ internal fun NoteCard(note: NoteEntity, time: Long, vm: NotesViewModel, onOpen: 
     ) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (note.isLocked) JIcon(Ico.LOCK, jc.muted, size = 15.dp, stroke = 2f, modifier = Modifier.padding(top = 3.dp))
-            Text(note.displayTitle, Modifier.weight(1f), style = JType.itemTitle, color = jc.ink, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            val done = note.id in vm.doneNotes.collectAsState().value
+            Text(
+                note.displayTitle, Modifier.weight(1f),
+                style = if (done) JType.itemTitle.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough) else JType.itemTitle,
+                color = if (done) jc.muted else jc.ink, maxLines = 3, overflow = TextOverflow.Ellipsis,
+            )
             if (selecting) CheckCircle(isSelected)
             else if (note.isPinned) JIcon(Ico.PIN, jc.accent, size = 16.dp, stroke = 2f, modifier = Modifier.padding(top = 3.dp).semantics { contentDescription = context.getString(R.string.notes_pinned) })
         }
@@ -937,9 +931,13 @@ internal fun NoteRow(
                     if (note.isLocked) JIcon(Ico.LOCK, jc.muted, size = 15.dp, stroke = 2f)
                     val title = note.displayTitle
                     val at = if (search == null) -1 else title.indexOf(query, ignoreCase = true)
+                    // Its reminder is done: struck through until it goes to Recently Deleted.
+                    val done = !isTrash && note.id in vm.doneNotes.collectAsState().value
                     Text(
                         withHit(title, if (at < 0) null else at until at + query.length),
-                        Modifier.weight(1f, fill = search != null || (note.isPinned && !isTrash)), style = JType.rowTitle, color = jc.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        Modifier.weight(1f, fill = search != null || (note.isPinned && !isTrash)),
+                        style = if (done) JType.rowTitle.copy(textDecoration = androidx.compose.ui.text.style.TextDecoration.LineThrough) else JType.rowTitle,
+                        color = if (done) jc.muted else jc.ink, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     )
                     if (search != null) Text(search.first, style = JType.small, color = jc.muted, maxLines = 1)
                     if (note.isPinned && !isTrash) {

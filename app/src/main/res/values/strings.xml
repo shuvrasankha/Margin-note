@@ -857,6 +857,8 @@
     <string name="editor_pdf">PDF</string>
     <string name="editor_voice">Voice</string>
     <string name="editor_scan_text">Scan text</string>
+    <string name="editor_done_deletes_at">Done · goes to Recently Deleted %1$s</string>
+    <string name="editor_keep_note">Keep note</string>
     <string name="editor_scan_doc">Scan doc</string>
     <string name="editor_drawing">Drawing</string>
     <string name="editor_table_2">Table</string>
@@ -952,6 +954,7 @@
     <!-- data/Reminders.kt -->
     <string name="repeat_never">Never</string>
     <string name="repeat_daily">Daily</string>
+    <string name="repeat_weekdays">Weekdays</string>
     <string name="repeat_weekly">Weekly</string>
     <string name="repeat_monthly">Monthly</string>
     <string name="repeat_yearly">Yearly</string>
@@ -1523,7 +1526,7 @@
     <string name="margin_root_features">Features</string>
     <string name="margin_root_to_dos">To-dos</string>
     <string name="margin_root_library">Library</string>
-    <string name="margin_root_passwords_are_locked_choose_a">Choose a passphrase of at least %1$d characters to keep your saved passwords encrypted. Locked notes use the same one.</string>
+    <string name="margin_root_passwords_are_locked_choose_a">Saved passwords are protected by a passphrase: a few random words, at least %1$d characters. The same passphrase opens your locked notes.</string>
     <string name="margin_root_trackers">Trackers</string>
     <string name="margin_root_open_it_in_passwords">Open it in Passwords</string>
     <string name="margin_root_recover_it_to_see_it">Recover it to see it in Passwords</string>
@@ -1895,12 +1898,15 @@
     <string name="passcode_too_many_tries">Too many wrong tries. Try again in %1$s.</string>
     <string name="passcode_passphrase">Passphrase</string>
     <string name="passcode_enter_your_notes_passphrase">Enter your notes passphrase.</string>
-    <string name="passcode_type_it_again">Type it again</string>
-    <string name="passcode_passphrase_hint">At least %1$d characters. A few unrelated words are easy to remember and hard to guess. Use it to open locked notes on all your devices; if you forget it, they can\'t be recovered.</string>
-    <string name="passcode_passphrase_too_short">Use at least %1$d characters</string>
-    <string name="passcode_passphrases_didnt_match">The two didn\'t match</string>
+    <string name="passcode_type_it_again">Type it again to confirm</string>
+    <string name="passcode_passphrase_hint">A passphrase is a long password made of a few random words, like “river candle orbit spoon”. Easy to remember, hard to guess. It opens your locked notes and saved passwords on all your devices. If you forget it, nobody can recover them, so keep a copy somewhere safe.</string>
+    <string name="passcode_passphrase_example">e.g. river candle orbit spoon</string>
+    <string name="passcode_passphrase_count">%1$d of %2$d characters</string>
+    <string name="passcode_passphrase_long_enough">✓ Long enough</string>
+    <string name="passcode_passphrase_too_short">Too short. Use at least %1$d characters.</string>
+    <string name="passcode_passphrases_didnt_match">The two passphrases don\'t match</string>
     <string name="passcode_use_a_passcode_instead">Use a 6-digit passcode instead</string>
-    <string name="root_passwords_need_a_passphrase">Saved passwords need a passphrase of at least %1$d characters: a 6-digit passcode can be guessed in hours by anyone who gets a copy of your synced or backed-up notes. Your locked notes will be re-encrypted with it, and other devices will need it too.</string>
+    <string name="root_passwords_need_a_passphrase">Saved passwords need more protection than a 6-digit passcode. Pick a few random words instead, at least %1$d characters. From now on this passphrase also opens your locked notes, on all your devices.</string>
     <string name="autofill_open_margin_to_set_a_passphrase">Saved passwords now need a passphrase. Open Margin to set one.</string>
     <string name="backups_set_a_backup_password_first">saved passwords need a backup password (Backup password, below).</string>
     <string name="passcode_use_old_password">Use a passphrase instead</string>
@@ -2022,6 +2028,8 @@
 
     <!-- ui/ScanUi.kt -->
     <string name="scan_reading_text">Reading text…</string>
+    <string name="scan_take_photo">Take a photo</string>
+    <string name="scan_choose_from_gallery">Choose from gallery</string>
     <string name="scan_text_found">Text found</string>
     <string name="scan_no_text">No text</string>
     <string name="scan_looking_for_text_in_the">Looking for text in the photo. This stays on your phone.</string>
@@ -2039,7 +2047,7 @@
     <string name="kit_current">Current</string>
 
     <!-- autofill/AutofillActivity.kt -->
-    <string name="autofill_choose_a_passcode_to_keep">Choose a passphrase of at least %1$d characters to keep your passwords encrypted. Locked notes use the same one.</string>
+    <string name="autofill_choose_a_passcode_to_keep">Saved passwords are protected by a passphrase: a few random words, at least %1$d characters. The same passphrase opens your locked notes.</string>
     <string name="autofill_unlock_margin">Unlock Margin</string>
     <string name="autofill_enter_your_notes_passcode_to">Enter your notes passcode to use your passwords.</string>
     <string name="autofill_wrong_passcode">Wrong passcode</string>
@@ -2051,6 +2059,12 @@
     <!-- ui/ReminderAlarmActivity.kt -->
     <string name="reminder_alarm_reminder">Reminder</string>
     <string name="reminder_alarm_snooze_10_min">Snooze 10 min</string>
+    <string name="reminder_alarm_snooze">Snooze</string>
+    <string name="reminder_alarm_snooze_for">Snooze for</string>
+    <string name="reminder_snooze_minutes">%1$d min</string>
+    <string name="reminder_snooze_hour">1 hour</string>
+    <string name="reminder_snooze_tomorrow">Tomorrow, 9 am</string>
+    <string name="reminder_receiver_snooze_1_hour">1 hour</string>
     <string name="reminder_alarm_open_note">Open note</string>
 
     <!-- ui/QuickNoteActivity.kt -->

@@ -428,6 +428,9 @@ class NotesViewModel @Inject constructor(
     alarms: com.margin.app.data.Reminders,
     placeReminders: com.margin.app.data.PlaceReminders,
 ) : ViewModel() {
+    /** Notes whose one-off reminder was marked Done: struck through until they go to Recently Deleted. */
+    val doneNotes: StateFlow<Map<String, Long>> = alarms.done
+
     /** Notes with a time or place reminder, for the Reminders pill. */
     private val reminded = combine(alarms.all, placeReminders.all) { a, p -> a.keys + p.keys }
     /** What locking the selected notes must ask first: nothing (notes are unlocked), the passcode, or a new one. */
@@ -533,17 +536,22 @@ class NotesViewModel @Inject constructor(
         .flatMapLatest { f -> if (f == null || isVirtualList(f)) flowOf(null) else repo.folder(f) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    /** The open list's sort key and direction: the folder's own, or the saved one for All Notes, tags and the like. */
+    val sort: StateFlow<Pair<NoteSort, Boolean>> = combine(folder, folderId, appPrefs.listSorts) { folder, f, sorts ->
+        folder?.let { it.sortBy to it.sortAscending } ?: sorts[f] ?: (NoteSort.EDITED to false)
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, NoteSort.EDITED to false)
+
     /** Today's date, checked each minute, so "Today" and "Yesterday" move on while the list stays open past midnight. */
     private val today = kotlinx.coroutines.flow.flow { while (true) { emit(java.time.LocalDate.now()); delay(60_000) } }.distinctUntilChanged()
 
     val entries: StateFlow<List<ListEntry>> = combine(
-        notes, folder, folderId, combine(query, searchResults, searchScope, ::Triple), combine(appPrefs.collapsedPinned, appPrefs.toggles, today) { c, t, _ -> c to t },
-    ) { list, folder, f, (q, results, scope), (collapsed, toggles) ->
+        combine(notes, sort, ::Pair), folder, folderId, combine(query, searchResults, searchScope, ::Triple), combine(appPrefs.collapsedPinned, appPrefs.toggles, today) { c, t, _ -> c to t },
+    ) { (list, sort), folder, f, (q, results, scope), (collapsed, toggles) ->
         if (q.isNotBlank() && f != TRASH_ID) results.entries(scope) else buildListing(
             list,
-            sortBy = folder?.sortBy ?: NoteSort.EDITED,
+            sortBy = sort.first,
             manual = folder?.manualOrder == true,
-            ascending = folder?.sortAscending ?: false,
+            ascending = sort.second,
             isTrash = f == TRASH_ID,
             now = System.currentTimeMillis(),
             zone = ZoneId.systemDefault(),
@@ -657,6 +665,7 @@ class NotesViewModel @Inject constructor(
     fun setSort(sortBy: NoteSort, ascending: Boolean) {
         val f = folderId.value ?: return
         if (!isVirtualList(f)) viewModelScope.launch { repo.setFolderSort(f, sortBy, ascending) }
+        else if (f != TRASH_ID) appPrefs.setListSort(f, sortBy, ascending)
     }
 
     fun togglePin(id: String) = viewModelScope.launch { repo.togglePin(id) }
@@ -880,6 +889,13 @@ class EditorViewModel @Inject constructor(
     /** A reminder can be set: the note is stored, or has text that will be saved first. */
     val canRemind get() = !trashed && !needsUnlock && (exists || doc.text.isNotBlank())
     fun clearReminder() { if (noteId.isNotEmpty()) reminders.clear(noteId) }
+
+    /** When this note's reminder was marked Done (it goes to Recently Deleted a day later), or null. */
+    val doneAt: StateFlow<Long?> = combine(reminders.done, openId) { all, id -> all[id] }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Keeps a done note: it stays, no longer struck through. */
+    fun keepNote() { if (noteId.isNotEmpty()) reminders.undone(noteId) }
     val remindersOnTime get() = reminders.canRingOnTime()
     /** Whether a ringing reminder may fill the screen (Android 14+ asks the user for this). */
     val remindersFullScreen get() = reminders.canFillScreen()
@@ -1275,6 +1291,12 @@ class EditorViewModel @Inject constructor(
         pendingScan = null
         if (!ok || readOnly) { viewModelScope.launch(Dispatchers.IO) { file.delete() }; return }
         read(context, android.net.Uri.fromFile(file), afterLine = null) { withContext(Dispatchers.IO) { file.delete() } }
+    }
+
+    /** Gallery result for Scan text: reads the picked photo's text. The photo isn't added to the note. */
+    fun scanPicked(uri: android.net.Uri, context: android.content.Context) {
+        if (readOnly) return
+        read(context, uri, afterLine = null) {}
     }
 
     /** Reads the text in the photo on line [line], to add below it. */

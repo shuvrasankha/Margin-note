@@ -36,6 +36,22 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         _defaultSort.value = sortBy to ascending
     }
 
+    /** Sort for lists with no folder record (All Notes, Pinned, Archive, tag lists), by list id: "id|SORT|asc". */
+    private val _listSorts = MutableStateFlow(
+        prefs.getStringSet(K_LIST_SORTS, emptySet())!!.mapNotNull { e ->
+            val parts = e.split('|')
+            val sort = parts.getOrNull(1)?.let { runCatching { NoteSort.valueOf(it) }.getOrNull() } ?: return@mapNotNull null
+            parts[0] to (sort to (parts.getOrNull(2) == "1"))
+        }.toMap(),
+    )
+    val listSorts: StateFlow<Map<String, Pair<NoteSort, Boolean>>> = _listSorts
+
+    fun setListSort(listId: String, sortBy: NoteSort, ascending: Boolean) {
+        val next = _listSorts.value + (listId to (sortBy to ascending))
+        prefs.edit().putStringSet(K_LIST_SORTS, next.map { (id, v) -> "$id|${v.first.name}|${if (v.second) 1 else 0}" }.toSet()).apply()
+        _listSorts.value = next
+    }
+
     /** Note lists (by folder id, tag list id, ...) whose Pinned section is collapsed. */
     private val _collapsedPinned = MutableStateFlow(prefs.getStringSet(K_COLLAPSED, emptySet())!!.toSet())
     val collapsedPinned: StateFlow<Set<String>> = _collapsedPinned
@@ -139,6 +155,7 @@ class AppPrefs @Inject constructor(@ApplicationContext context: Context) {
         const val K_DEFAULT_SORT = "defaultSort"
         const val K_DEFAULT_ASC = "defaultSortAscending"
         const val K_COLLAPSED = "collapsedPinned"
+        const val K_LIST_SORTS = "listSorts"
         const val K_KEEP_DELETED = "keepDeletedDays"
         const val K_AI_PROVIDER = "aiProvider"
         const val K_AI_MODEL = "aiModel"

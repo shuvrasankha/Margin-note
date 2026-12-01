@@ -206,6 +206,23 @@ fun EditorScreen(
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> vm.photoTaken(ok, ::toast) }
     // OCR: a photo taken just to read its text, and the dialog to check that text before adding it.
     val scanCamera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok -> vm.scanTaken(ok, context.applicationContext) }
+    val scanGallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> uri?.let { vm.scanPicked(it, context.applicationContext) } }
+    /** Scan text: asking where the photo comes from. */
+    var scanSource by remember { mutableStateOf(false) }
+    if (scanSource) ScanSourceSheet(
+        onDismiss = { scanSource = false },
+        onCamera = {
+            scanSource = false
+            try { scanCamera.launch(vm.scanTarget()) } catch (_: android.content.ActivityNotFoundException) {
+                vm.scanTaken(false, context)
+                toast(context.getString(R.string.editor_no_camera_app_on_this))
+            }
+        },
+        onGallery = {
+            scanSource = false
+            scanGallery.launch(androidx.activity.result.PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        },
+    )
     vm.scan?.let { state ->
         ScanDialog(state, onInsert = { text -> vm.insertText(text, (state as? ScanState.Found)?.afterLine) }, onDismiss = vm::dismissScan)
     }
@@ -228,6 +245,7 @@ fun EditorScreen(
     // Reminders: set from More, shown under the date line, rung as a notification.
     val reminderAt by vm.reminderAt.collectAsState()
     val reminderRepeat by vm.reminderRepeat.collectAsState()
+    val doneAt by vm.doneAt.collectAsState()
     val placeReminder by vm.placeReminder.collectAsState()
     var reminding by remember { mutableStateOf(false) }
     var placing by remember { mutableStateOf(false) }
@@ -634,13 +652,7 @@ fun EditorScreen(
                         onDeleteSaved = { vm.deleteTemplate(it); toast(context.getString(R.string.editor_template_moved_to_recently_deleted)) },
                         onPdf = { attaching = false; picker.launch(arrayOf(com.margin.app.data.PDF_MIME)) },
                         onScanDoc = { attaching = false; startDocScan() },
-                        onScan = {
-                            attaching = false
-                            try { scanCamera.launch(vm.scanTarget()) } catch (_: android.content.ActivityNotFoundException) {
-                                vm.scanTaken(false, context)
-                                toast(context.getString(R.string.editor_no_camera_app_on_this))
-                            }
-                        },
+                        onScan = { attaching = false; scanSource = true },
                     )
                     val showCount by vm.writing.showCount.collectAsState()
                     if (!formatting && !attaching && !sharing) TaskBar(vm) { dueFor = it }
@@ -691,6 +703,17 @@ fun EditorScreen(
                     ) {
                         JIcon(Ico.ALARM, jc.accent, size = 14.dp, stroke = 2f)
                         Text(reminderLabel(context, at, reminderRepeat), style = JType.small, color = jc.accent)
+                    }
+                }
+                // The reminder was marked Done: say when the note goes, with a way to keep it.
+                doneAt?.takeIf { !vm.readOnly && reminderAt == null }?.let { at ->
+                    Row(
+                        Modifier.padding(bottom = 10.dp).clip(JShape.xs).background(jc.selected).padding(start = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        JIcon(Ico.CHECK, jc.muted, size = 14.dp, stroke = 2.4f)
+                        Text(stringResource(R.string.editor_done_deletes_at, reminderLabel(context, at + com.margin.app.data.Reminders.DONE_KEEP_MS).replaceFirstChar { it.lowercaseChar() }), Modifier.weight(1f, fill = false), style = JType.small, color = jc.muted)
+                        TextAction(stringResource(R.string.editor_keep_note), vm::keepNote)
                     }
                 }
                 placeReminder?.takeIf { !vm.readOnly }?.let { PlaceChip(it) { placing = true } }
@@ -1008,20 +1031,34 @@ internal fun PassphraseForm(create: Boolean, onSubmit: suspend (CharArray) -> St
                 }
         }
     }
+    var reveal by remember { mutableStateOf(false) }
     // The keyboard's Done key submits: on a phone the keyboard covers the OK button.
-    val field: @Composable (String, (String) -> Unit, String, String?, Boolean) -> Unit = { value, onValue, label, err, last ->
+    val field: @Composable (String, (String) -> Unit, String, String?, Boolean, String?, String?) -> Unit = { value, onValue, label, err, last, placeholder, hint ->
         OutlinedTextField(
             value, { onValue(it); error = null }, singleLine = true, label = { Text(label) },
-            visualTransformation = PasswordVisualTransformation(),
+            placeholder = placeholder?.let { { Text(it) } },
+            visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = if (last) androidx.compose.ui.text.input.ImeAction.Done else androidx.compose.ui.text.input.ImeAction.Next),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onDone = { submit() }),
-            isError = err != null, supportingText = err?.let { { Text(it) } },
+            trailingIcon = if (value.isNotEmpty()) { {
+                IconAction(if (reveal) Ico.EYE_OFF else Ico.EYE, stringResource(if (reveal) R.string.passwords_hide_password else R.string.passwords_show_password), { reveal = !reveal }, color = jc.muted, size = 20.dp)
+            } } else null,
+            isError = err != null, supportingText = (err ?: hint)?.let { { Text(it) } },
             shape = JShape.sm, colors = passwordColors(), modifier = Modifier.fillMaxWidth(),
         )
     }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        field(password, { password = it }, stringResource(if (create) R.string.passcode_passphrase else R.string.editor_old_notes_password), if (create) null else error, !create)
-        if (create) field(again, { again = it }, stringResource(R.string.passcode_type_it_again), error, true)
+        // CREATE: a live count, so the length rule shows before OK rather than after.
+        val count = when {
+            !create || password.isEmpty() -> null
+            password.length >= MIN_PASSPHRASE -> stringResource(R.string.passcode_passphrase_long_enough)
+            else -> stringResource(R.string.passcode_passphrase_count, password.length, MIN_PASSPHRASE)
+        }
+        field(
+            password, { password = it }, stringResource(if (create) R.string.passcode_passphrase else R.string.editor_old_notes_password),
+            if (create) null else error, !create, if (create) stringResource(R.string.passcode_passphrase_example) else null, count,
+        )
+        if (create) field(again, { again = it }, stringResource(R.string.passcode_type_it_again), error, true, null, null)
         PrimaryButton(
             if (busy) stringResource(R.string.editor_checking) else stringResource(R.string.common_ok),
             submit, Modifier.fillMaxWidth(), enabled = password.isNotEmpty() && !busy,
@@ -1261,6 +1298,34 @@ internal tailrec fun android.content.Context.findActivity(): Activity? = when (t
     is android.content.ContextWrapper -> baseContext.findActivity()
     else -> null
 }
+
+/** Scan text: take a photo or pick one from the gallery to read its text. */
+@Composable
+internal fun ScanSourceSheet(onDismiss: () -> Unit, onCamera: () -> Unit, onGallery: () -> Unit) {
+    MarginDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.editor_scan_text)) },
+        text = {
+            Column {
+                listOf(
+                    Triple(stringResource(R.string.scan_take_photo), Ico.CAMERA, onCamera),
+                    Triple(stringResource(R.string.scan_choose_from_gallery), ICON_GALLERY, onGallery),
+                ).forEach { (label, icon, onClick) ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(JShape.sm).clickable(role = Role.Button, onClick = onClick).padding(vertical = 12.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) {
+                        JIcon(icon, jc.accent, size = 22.dp, stroke = 2f)
+                        Text(label, style = JType.row, color = jc.ink)
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) } },
+    )
+}
+
+internal const val ICON_GALLERY = "M4 5h16v14H4zM4 16l4.5-4.5 3.5 3.5 2.5-2.5L20 18M15.5 9.5h.01"
 
 /** "Add to note": the attachment kinds Margin has, as tiles. */
 @Composable

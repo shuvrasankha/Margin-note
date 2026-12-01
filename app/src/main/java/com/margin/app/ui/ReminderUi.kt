@@ -218,23 +218,23 @@ fun ReminderDialog(
     }
 }
 
-/** "Repeat" with a pill for each choice; the picked one is filled. */
+/** "Repeat" with a pill for each choice, wrapping onto a second line rather than running off the edge; the picked one is filled. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun RepeatChips(selected: Repeat, onSelect: (Repeat) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 12.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(stringResource(R.string.reminder_repeat), style = JType.small, color = jc.muted)
-        Repeat.entries.forEach { r ->
-            val on = r == selected
-            Text(
-                stringResource(r.labelRes),
-                Modifier.clip(JShape.md).background(if (on) jc.accent else jc.bg)
-                    .border(1.dp, if (on) jc.accent else jc.line, JShape.md)
-                    .clickable(role = Role.RadioButton) { onSelect(r) }.padding(horizontal = 12.dp, vertical = 6.dp),
-                style = JType.small, color = if (on) jc.bg else jc.ink,
-            )
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Repeat.entries.forEach { r ->
+                val on = r == selected
+                Text(
+                    stringResource(r.labelRes),
+                    Modifier.clip(JShape.md).background(if (on) jc.accent else jc.bg)
+                        .border(1.dp, if (on) jc.accent else jc.line, JShape.md)
+                        .clickable(role = Role.RadioButton) { onSelect(r) }.padding(horizontal = 12.dp, vertical = 6.dp),
+                    style = JType.small, color = if (on) jc.bg else jc.ink,
+                )
+            }
         }
     }
 }

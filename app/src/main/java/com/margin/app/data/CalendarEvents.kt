@@ -44,6 +44,7 @@ object CalendarEvents {
     private fun rule(repeat: Repeat) = when (repeat) {
         Repeat.NEVER -> null
         Repeat.DAILY -> "FREQ=DAILY"
+        Repeat.WEEKDAYS -> "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"
         Repeat.WEEKLY -> "FREQ=WEEKLY"
         Repeat.MONTHLY -> "FREQ=MONTHLY"
         Repeat.YEARLY -> "FREQ=YEARLY"
