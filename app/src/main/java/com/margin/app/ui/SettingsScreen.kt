@@ -420,8 +420,8 @@ fun SettingsScreen(vm: SettingsViewModel, backups: BackupsViewModel, onBack: () 
     askCurrent?.let { then ->
         var old by remember { mutableStateOf(false) }
         val submit: suspend (CharArray) -> String? = { pw ->
-            // An old password, or a passcode with saved passwords, brings up the switch (MarginRoot), which replaces this step.
-            if (vm.checkPassword(pw)) { askCurrent = null; if (!vm.legacyPassword.value && (vm.passphrase.value || !vm.hasLogins.value)) then(); null } else com.margin.app.data.UnlockLimit.message(context, if (old) context.getString(R.string.settings_wrong_password) else context.getString(R.string.settings_wrong_passcode))
+            // An old password brings up the switch (MarginRoot), which replaces this step.
+            if (vm.checkPassword(pw)) { askCurrent = null; if (!vm.legacyPassword.value) then(); null } else com.margin.app.data.UnlockLimit.message(context, if (old) context.getString(R.string.settings_wrong_password) else context.getString(R.string.settings_wrong_passcode))
         }
         if (old) OldPasswordDialog(onDismiss = { askCurrent = null }, onSubmit = submit)
         else PasscodeDialog(PasswordMode.ENTER, onDismiss = { askCurrent = null }, onOldPassword = { old = true }, onSubmit = submit)
@@ -436,7 +436,7 @@ fun SettingsScreen(vm: SettingsViewModel, backups: BackupsViewModel, onBack: () 
         }
     }
     if (newPassword) {
-        PasscodeDialog(PasswordMode.CREATE, onDismiss = { newPassword = false }, passphraseOnly = vm.hasLogins.collectAsState().value) { password ->
+        PasscodeDialog(PasswordMode.CREATE, onDismiss = { newPassword = false }) { password ->
             vm.changePassword(password)
             newPassword = false
             null
