@@ -36,7 +36,7 @@ class PasscodeTest {
         assertTrue(session.passphrase.value)
         assertFalse(session.legacy.value) // a chosen passphrase isn't an old password
         session.startWith("123456".toCharArray())
-        assertFalse(session.passphrase.value) // a passcode alone can't save to Passwords (VaultStore.save)
+        assertFalse(session.passphrase.value)
         session.lock()
         assertFalse(session.passphrase.value)
     }

@@ -177,20 +177,6 @@ fun MarginRoot(
         }
         nav.pop()
     }
-    // Saved passwords need a passphrase: a 6-digit passcode is guessed offline in hours once the vault syncs or
-    // is backed up. On Passwords it's required; elsewhere (saved ones exist) it's asked once per unlock.
-    val passphrase by settings.passphrase.collectAsState()
-    val unlocked by settings.unlocked.collectAsState()
-    val hasLogins by settings.hasLogins.collectAsState()
-    var skipVault by remember { mutableStateOf(false) }
-    LaunchedEffect(unlocked) { if (!unlocked) skipVault = false }
-    val onPasswords = nav.current == Screen.Passwords
-    if (unlocked && !passphrase && !(legacy && !skipSwitch) && (onPasswords || (hasLogins && !skipVault))) {
-        PasscodeDialog(
-            PasswordMode.CREATE, onDismiss = { if (onPasswords) back() else skipVault = true }, passphraseOnly = true,
-            intro = stringResource(R.string.root_passwords_need_a_passphrase, com.margin.app.data.MIN_PASSPHRASE),
-        ) { phrase -> switchPassword(phrase).join(); null } // the dialog stays busy until the notes are re-sealed
-    }
     fun listName(folderId: String) = when {
         folderId == TRASH_ID -> context.getString(R.string.margin_root_recently_deleted)
         folderId == ALL_ID -> context.getString(R.string.margin_root_all_notes)
@@ -318,7 +304,7 @@ fun MarginRoot(
             }
             Screen.Passwords -> JournalGate(
                 editor, fingerprint, onCancel = ::back,
-                intro = stringResource(R.string.margin_root_passwords_are_locked_choose_a, com.margin.app.data.MIN_PASSPHRASE), passphraseOnly = true,
+                intro = stringResource(R.string.margin_root_passwords_are_locked_choose_a),
             ) { PasswordsScreen(vault, onBack = ::back, backLabel = backTo(below)) }
             Screen.Habits -> {
                 val all by folders.liveNotes.collectAsState()
