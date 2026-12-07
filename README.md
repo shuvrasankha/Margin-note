@@ -4,6 +4,9 @@ An offline-first notes app for Android. You can back it up and sync it through y
 are stored on the device (Room is the source of truth). Signing in is optional. When you're signed in, notes
 sync to the hidden app-data storage in your Google Drive.
 
+On Google Play as **Margin: Notes & Checklists** (`com.margin.note`). Current version: 1.2.1 (versionCode 6),
+on internal testing.
+
 The behavior is based on the clean-room spec in [`research/SPEC.md`](research/SPEC.md).
 
 ## Features
@@ -39,10 +42,12 @@ The behavior is based on the clean-room spec in [`research/SPEC.md`](research/SP
 - Reminders: **More > Remind me…** in a note. Pick in 1 hour, this evening, tomorrow morning, next week, or
   a date and time. The reminder shows under the note's date (tap it to change or remove it). At that time a
   notification shows the note's title and first line (just "Locked note" for a locked one); tap it to open
-  the note, or use **Snooze 10 min** / **Done**. Reminders stay on the device they were set on (not
+  the note, or snooze it (5, 10 or 30 min, 1 hour, or tomorrow at 9). Repeats include **Weekdays**. **Done**
+  on a one-off reminder strikes the note through and moves it to Recently Deleted a day later (**Keep note**
+  in the editor cancels that). Reminders stay on the device they were set on (not
   synced), come back after a restart, and are dropped if the note is deleted. Without Android's "Alarms &
   reminders" permission they can arrive a few minutes late; the reminder dialog links to that setting.
-- Text from photos (OCR): **Attach > Scan text** takes a photo and reads the text in it; for a photo already
+- Text from photos (OCR): **Attach > Scan text** takes a photo (or picks one from the gallery) and reads the text in it; for a photo already
   in the note, open it and tap **Get text from photo**. The text shows in a box to fix before **Add to note**
   puts it in as normal note text (or **Copy** it). It runs on the phone with ML Kit (Latin script), so
   nothing is uploaded. A scan photo isn't kept.
@@ -66,10 +71,15 @@ The behavior is based on the clean-room spec in [`research/SPEC.md`](research/SP
   its subfolders too (their notes go to Recently Deleted).
 - Smart folders (**New > New smart folder**): show every note that matches tags, has a checklist, is pinned,
   or was edited recently. They hold no notes themselves.
-- Locked notes: **More > Lock note** in the editor. One notes password locks them all; the body is encrypted
-  (AES-256-GCM, key from your password) on the device and in Drive, and only the title stays readable.
-  Notes unlock until Margin goes to the background. Settings has Lock now, Change password and fingerprint
-  unlock. **There's no password recovery.**
+- Locked notes: **More > Lock note** in the editor. One 6-digit notes passcode locks them all (a longer
+  passphrase is optional). The body is encrypted (AES-256-GCM, key from your passcode) on the device and in
+  Drive, and only the title stays readable. Notes unlock until Margin goes to the background. Settings has
+  Lock now, Change passcode and fingerprint unlock. The Journal uses the same passcode.
+  **There's no passcode recovery.**
+- Passwords (**Library > Passwords**): logins, Wi-Fi and other secrets, encrypted with the notes passcode and
+  synced like locked notes. Flags reused and weak passwords, keeps old passwords, and fills them in other apps
+  through Android Autofill. The screen blocks screenshots. A 6-digit passcode can be guessed offline by
+  anyone with a copy of the synced or backed-up data, so a passphrase is the safer choice.
 
 **Not built:** live sharing/collaboration, password hints. (Importing from Google Keep Takeout, Evernote .enex and Markdown, text or HTML files is built.)
 
@@ -80,7 +90,10 @@ The behavior is based on the clean-room spec in [`research/SPEC.md`](research/SP
 ./gradlew testDebugUnitTest
 ```
 
-Requires JDK 17+ and Android SDK 37. minSdk is 26.
+Requires JDK 17+ (CI uses 21) and Android SDK 37. minSdk is 26. CI (`.github/workflows/ci.yml`) runs the
+unit tests and a debug build on every pull request and push to `main`.
+
+Debug builds install as `com.margin.note.debug`, next to the Play app, so trying one never touches your real notes.
 
 ### Release build
 `./gradlew assembleRelease` shrinks the app with R8. Without signing details it produces an unsigned APK.
@@ -93,6 +106,16 @@ storePassword=...
 keyAlias=...
 keyPassword=...
 ```
+
+### Publishing to Google Play
+1. Raise `versionCode` and `versionName` in `app/build.gradle.kts` (codes 1–6 are used; 3 is reserved).
+2. `./gradlew bundleRelease` makes `app/build/outputs/bundle/release/app-release.aab`, signed with the upload key.
+3. Upload it in Play Console (Test and release → Internal testing → Create new release), or with
+   `python3 tools/play-upload.py --track internal --notes "What's new"`, which needs a service-account key
+   (`playKey=` in `keystore.properties`).
+
+Play re-signs the app with its own key. `store/play-console.md` has the key fingerprints, Play Console
+answers and release history, and `store/listing.md` has the store listing text.
 
 ## How sync works
 - Storage is Google Drive REST v3, `appDataFolder` only. The scope is `https://www.googleapis.com/auth/drive.appdata`.
@@ -126,9 +149,11 @@ doesn't need `google-services.json` at all.
      -keystore ~/.android/debug.keystore | grep SHA1
    ```
    You'll see something like `SHA1: AA:BB:CC:...` (use your own value).
-   Repeat this with your release keystore when you ship, and add a second Android client for it.
+   Repeat this with your release keystore and with Play's app signing key (see `store/play-console.md`),
+   adding an Android client for each.
 5. **Create an Android OAuth client:** *Clients → Create client → Android*
-   - Package name: `com.margin.app` (and `com.margin.app.debug` for debug builds, as a separate client)
+   - Package name: `com.margin.note` (and `com.margin.note.debug` for debug builds, as a separate client).
+     The code's namespace stays `com.margin.app`; only the package name matters here.
    - SHA-1: the value from step 4
    - Nothing from this client goes into the app. Google matches it by package and signature.
 6. **Create a Web OAuth client:** *Clients → Create client → Web application*. Credential Manager needs
@@ -151,4 +176,7 @@ app/src/main/java/com/margin/app/
 app/src/test/   sync merge, editor, note-list, tag, folder-tree, smart-filter and encryption tests
 app/schemas/    exported Room schemas (v1–v3; the migrations are in data/Db.kt)
 research/       Phase 1 clean-room spec (the analyzed database copy is git-ignored)
+store/          Play listing text, Play Console notes, screenshots and graphics
+docs/           the website: home, privacy policy and terms
+tools/          play-upload.py (upload a bundle to a Play track)
 ```
